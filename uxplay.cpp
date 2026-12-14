@@ -295,6 +295,17 @@ static void log(int level, const char* format, ...) {
     va_end(vargs);
 }
 
+/* AudiShare: machine-readable event lines for the tray app */
+static void emit_event(const char *format, ...) {
+    va_list vargs;
+    printf("AUDISHARE ");
+    va_start(vargs, format);
+    vprintf(format, vargs);
+    va_end(vargs);
+    printf("\n");
+    fflush(stdout);
+}
+
 #define LOGD(...) log(LOGGER_DEBUG, __VA_ARGS__)
 #define LOGI(...) log(LOGGER_INFO, __VA_ARGS__)
 #define LOGW(...) log(LOGGER_WARNING, __VA_ARGS__)
@@ -2712,6 +2723,7 @@ extern "C" int video_set_codec_and_size(void *cls, video_codec_t codec, unsigned
 }
 
 extern "C" void display_pin(void *cls, char *pin) {
+    emit_event("PIN %s", pin);
     int margin = 10;
     int spacing = 3;
     char *image = create_pin_display(pin, margin, spacing);
@@ -2753,6 +2765,7 @@ extern "C" void export_dacp(void *cls, const char *active_remote, const char *da
 extern "C" void conn_init (void *cls) {
     open_connections++;
     LOGD("Open connections: %i", open_connections);
+    emit_event("CONN_OPEN %d", open_connections);
     //video_renderer_update_background(1);
 }
 
@@ -2760,6 +2773,7 @@ extern "C" void conn_destroy (void *cls) {
     //video_renderer_update_background(-1);
     open_connections--;
     LOGD("Open connections: %i", open_connections);
+    emit_event("CONN_CLOSE %d", open_connections);
     if (open_connections == 0) {
         remote_clock_offset = 0;
         if (use_audio) {
@@ -3100,6 +3114,7 @@ extern "C" void register_client(void *cls, const char *device_id, const char *cl
     std::string name = client_name;
     // sanitise name: remove any line breaks 
     name.erase(std::remove_if (name.begin(), name.end(), [] (unsigned char c) { return c == '\r' || c == '\n'; }),name.end());
+    emit_event("REGISTERED %s %s", device_id, name.c_str());
     if (strlen(pairing_register.c_str())) {
         FILE *fp = fopen600(pairing_register.c_str(), "a");
         if (fp) {
@@ -3425,6 +3440,8 @@ void real_main (int argc, char *argv[]) {
 #else
 int main (int argc, char *argv[]) {
 #endif
+    /* AudiShare: unbuffered stdout so piped output arrives at once (_IOLBF is full buffering on Windows) */
+    setvbuf(stdout, NULL, _IONBF, 0);
     std::vector<char> server_hw_addr;
     std::string config_file = "";
 
